@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/breach-dark.svg">
+    <img src="docs/brand/breach-light.svg" width="160" alt="Blastzone logo: a Blast Zone frame broken by a Hitbox">
+  </picture>
+</p>
+
 # Blastzone, a platform fighter engine
 
 ## Layout
