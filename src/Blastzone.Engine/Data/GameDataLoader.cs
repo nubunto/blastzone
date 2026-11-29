@@ -331,7 +331,13 @@ public static class GameDataLoader
         }
         var settings = Load("settings.json", (b, s) => LoadSettings(b, s));
         var stage = Load(stageFile, (b, s) => LoadStage(b, s));
-        var characters = characterFiles.Select(f => Load(f, (b, s) => LoadCharacter(b, s, m => Load(m, (mb, ms) => LoadMove(mb, ms))))).ToArray();
-        return new GameData(settings, stage, characters);
+        return new GameData(settings, stage, LoadCharacters(folder, characterFiles));
+    }
+
+    /// <summary>Loads the named Character files and the Move Definitions they name from <paramref name="folder"/>.</summary>
+    public static CharacterAttributes[] LoadCharacters(string folder, params string[] characterFiles)
+    {
+        T Load<T>(string relative, Func<byte[], string, T> parse) => parse(File.ReadAllBytes(Path.Combine(folder, relative)), relative);
+        return characterFiles.Select(f => Load(f, (b, s) => LoadCharacter(b, s, m => Load(m, (mb, ms) => LoadMove(mb, ms))))).ToArray();
     }
 }

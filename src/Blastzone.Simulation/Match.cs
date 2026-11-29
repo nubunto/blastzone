@@ -13,7 +13,7 @@ public sealed partial class Match
     readonly Stage _stage;
     readonly Platform[] _platforms;
     readonly Ledge[] _ledges;
-    readonly CharacterAttributes[] _characters;
+    CharacterAttributes[] _characters;
 
     /// <param name="characters">The Character each Player drives, by seat.</param>
     public Match(MatchSettings settings, Stage stage, CharacterAttributes[] characters)
@@ -24,10 +24,7 @@ public sealed partial class Match
             throw new ArgumentException($"Stage '{stage.Name}' needs a spawn and a respawn point for each of {characters.Length} Players.", nameof(stage));
         if (settings.MaxCharacters * MaxHitGroups > 64)
             throw new ArgumentException($"At most {64 / MaxHitGroups} Characters fit the Hit Group mask.", nameof(settings));
-        foreach (var c in characters)
-            foreach (var slot in new[] { MoveSlot.Jab, MoveSlot.Tilt, MoveSlot.Aerial })
-                if (c.Moves[slot].MaxHitGroup >= MaxHitGroups)
-                    throw new ArgumentException($"{c.Name}'s {c.Moves[slot].Name} uses Hit Group {c.Moves[slot].MaxHitGroup}; at most {MaxHitGroups - 1} is allowed.", nameof(characters));
+        CheckMoves(characters);
 
         _settings = settings;
         _stage = stage;
@@ -53,6 +50,42 @@ public sealed partial class Match
     public ReadOnlySpan<Ledge> Ledges => _ledges;
     public int CharacterCount => _characters.Length;
     public CharacterAttributes Attributes(int character) => _characters[character];
+
+    /// <summary>
+    /// The Move Definition hashes of every Character, folded in seat order (ADR 0006, ADR 0010). Replays and
+    /// netplay compare it; a hot reload changes it, since the Match now runs on different data.
+    /// </summary>
+    public ulong DataHash
+    {
+        get
+        {
+            var hash = 14695981039346656037UL;
+            foreach (var c in _characters)
+                for (var shift = 0; shift < 64; shift += 8)
+                    hash = unchecked((hash ^ ((c.Moves.ContentHash >> shift) & 0xFF)) * 1099511628211UL);
+            return hash;
+        }
+    }
+
+    /// <summary>
+    /// Swaps in reloaded Character data (development hot reload). State is untouched: a move in progress continues
+    /// on the new data from its current Tick, and ends at once if the new move is shorter.
+    /// </summary>
+    public void ReplaceCharacters(CharacterAttributes[] characters)
+    {
+        if (characters.Length != _characters.Length)
+            throw new ArgumentException($"The Match has {_characters.Length} Characters, not {characters.Length}.", nameof(characters));
+        CheckMoves(characters);
+        _characters = characters;
+    }
+
+    static void CheckMoves(CharacterAttributes[] characters)
+    {
+        foreach (var c in characters)
+            foreach (var slot in new[] { MoveSlot.Jab, MoveSlot.Tilt, MoveSlot.Aerial })
+                if (c.Moves[slot].MaxHitGroup >= MaxHitGroups)
+                    throw new ArgumentException($"{c.Name}'s {c.Moves[slot].Name} uses Hit Group {c.Moves[slot].MaxHitGroup}; at most {MaxHitGroups - 1} is allowed.", nameof(characters));
+    }
 
     /// <summary>The Collision Box of a Character in its current action: (left, right, bottom, top).</summary>
     public Rect CollisionBox(int character)
