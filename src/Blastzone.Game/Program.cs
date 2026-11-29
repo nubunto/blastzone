@@ -9,17 +9,54 @@ using Brutal.SdlApi;
 //   --screenshot PATH  save the last rendered frame as a PNG
 //   --debug            start with the debug display (F1) on
 //   --demo             drive both Players with a canned input pattern instead of the devices
+//   --data DIR         load Game data from DIR (default: the Data folder next to the executable). Debug builds
+//                      watch it and hot-reload Character and Move Definition files when they change, so pointing
+//                      it at src/Blastzone.Game/Data lets you edit the source files while the game runs.
 var maxFrames = IntOption("--frames") ?? -1;
 var screenshotPath = StringOption("--screenshot");
 var debug = args.Contains("--debug");
 var demo = args.Contains("--demo");
 
-var data = GameDataLoader.LoadFolder(Path.Combine(AppContext.BaseDirectory, "Data"),
-    "Stages/proving-grounds.json", "Characters/kestrel.json", "Characters/bastion.json");
+var dataFolder = Path.GetFullPath(StringOption("--data") ?? Path.Combine(AppContext.BaseDirectory, "Data"));
+string[] characterFiles = ["Characters/kestrel.json", "Characters/bastion.json"];
+var data = GameDataLoader.LoadFolder(dataFolder, "Stages/proving-grounds.json", characterFiles);
 // Player 1 (keyboard) plays Kestrel, Player 2 (first gamepad) plays Bastion.
 var match = new Match(data.Settings, data.Stage, data.Characters);
 var previous = match.CreateSnapshotBuffer();
 match.SaveSnapshot(previous);
+var effects = new Effects(match.CharacterCount);
+Console.WriteLine($"Data: {dataFolder}, Move Definition hash {match.DataHash:x16}");
+
+#if DEBUG
+// Hot reload (development builds only): any JSON change under the data folder rereads the Characters and their
+// Move Definitions once the writes settle. A file that fails to parse or validate is logged and the old data kept.
+var reloader = new GameDataReloader(dataFolder, characterFiles);
+using var watcher = new FileSystemWatcher(dataFolder, "*.json") { IncludeSubdirectories = true };
+long lastChangeNs = 0;
+void OnChange(object _, FileSystemEventArgs __) => Interlocked.Exchange(ref lastChangeNs, (long)Sdl.PInvoke.GetTicksNS());
+watcher.Changed += OnChange;
+watcher.Created += OnChange;
+watcher.Renamed += OnChange;
+watcher.EnableRaisingEvents = true;
+void HotReload(ulong now)
+{
+    var changed = Interlocked.Read(ref lastChangeNs);
+    if (changed == 0 || now - (ulong)changed < 200_000_000UL)
+        return; // wait until the editor has finished writing
+    Interlocked.CompareExchange(ref lastChangeNs, 0, changed);
+    var result = reloader.Reload();
+    if (result.Characters is null)
+    {
+        Console.Error.WriteLine($"Hot reload failed, keeping the old data: {result.Error}");
+        return;
+    }
+    var before = match.DataHash;
+    match.ReplaceCharacters(result.Characters);
+    Console.WriteLine($"Hot reload: Move Definition hash {before:x16} -> {match.DataHash:x16}");
+}
+#else
+static void HotReload(ulong now) { }
+#endif
 
 Renderer.PrepareSdl();
 Sdl.Init.Initialize(SdlInitFlags.Video | SdlInitFlags.Gamepad);
@@ -56,6 +93,7 @@ try
         }
 
         var now = Sdl.PInvoke.GetTicksNS();
+        HotReload(now);
         var due = timeline.Clock.CompletedTicks(now);
         for (var step = 0; step < maxTicksPerFrame && simulated < due; step++)
         {
@@ -65,11 +103,12 @@ try
                 inputs[1] = demo ? Demo(1, simulated) : local.Gamepad;
             match.SaveSnapshot(previous);
             match.Step(inputs);
+            effects.Consume(match);
             simulated++;
         }
 
         var alpha = simulated < due ? 1 : timeline.Clock.Interpolation(now, simulated);
-        MatchView.Build(match, previous, alpha, debug, shapes);
+        MatchView.Build(match, previous, alpha, debug, shapes, effects);
         var lastFrame = maxFrames >= 0 && frame == maxFrames - 1;
         renderer.DrawFrame(camera, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(shapes), lastFrame ? screenshotPath : null);
         frame++;
@@ -100,27 +139,33 @@ finally
     Sdl.Init.Quit();
 }
 
-// A canned 4-second loop: Player 1 dashes, jumps and double jumps; Player 2 walks and short hops.
+// A canned 4-second loop: Player 1 dashes in and jabs, tilts and short-hop aerials; Player 2 walks in and tilts.
 static PlayerInput Demo(int player, long tick)
 {
     var t = (int)(tick % 240);
     if (player == 0)
         return t switch
         {
-            < 20 => new PlayerInput { StickX = 127 },
-            < 22 => new PlayerInput { Buttons = InputButtons.Jump },
-            < 40 => default,
-            < 42 => new PlayerInput { Buttons = InputButtons.Jump },
+            < 4 => new PlayerInput { StickX = 127 },
+            < 50 => default,
+            < 51 => new PlayerInput { Buttons = InputButtons.Attack },
+            < 80 => default,
+            < 81 => new PlayerInput { StickX = 60, Buttons = InputButtons.Attack },
             < 120 => default,
-            < 140 => new PlayerInput { StickX = -127 },
+            < 121 => new PlayerInput { Buttons = InputButtons.Jump },
+            < 125 => default,
+            < 126 => new PlayerInput { Buttons = InputButtons.Attack },
+            < 170 => default,
+            < 184 => new PlayerInput { StickX = -127 },
             _ => default,
         };
     return t switch
     {
-        < 60 => new PlayerInput { StickX = -60 },
-        < 62 => new PlayerInput { Buttons = InputButtons.Jump },
-        < 120 => default,
-        < 180 => new PlayerInput { StickX = 60 },
+        < 50 => new PlayerInput { StickX = -60 },
+        < 95 => default,
+        < 96 => new PlayerInput { StickX = -60, Buttons = InputButtons.Attack },
+        < 180 => default,
+        < 230 => new PlayerInput { StickX = 60 },
         _ => default,
     };
 }
