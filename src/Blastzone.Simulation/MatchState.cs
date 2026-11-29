@@ -12,7 +12,8 @@ public struct MatchHeader
     public long Tick;
     /// <summary>How many Characters are in the Match (the rest of the array is unused).</summary>
     public int CharacterCount;
-    public int Reserved;
+    /// <summary>0 while the Match runs; when it has ended, the winning seat + 1, or -1 when nobody has Stocks left.</summary>
+    public int Result;
 }
 
 /// <summary>
@@ -29,6 +30,16 @@ public struct CharacterState
     /// <summary>Where a scripted ledge action (getup, roll) started, for interpolating its motion.</summary>
     public Fixed ActionStartX;
     public Fixed ActionStartY;
+    /// <summary>Knockback velocity, kept apart from the Character's own velocity; it decays every Tick.</summary>
+    public Fixed KnockbackX;
+    public Fixed KnockbackY;
+    /// <summary>Damage %.</summary>
+    public Fixed Damage;
+    /// <summary>
+    /// Hit Groups of the current move that already hit, one bit per (target, Hit Group): bit target * 16 + group.
+    /// Cleared when a move starts, so each Hit Group hits a target at most once per move instance.
+    /// </summary>
+    public ulong HitGroupsHit;
 
     /// <summary>A <see cref="CharacterAction"/>.</summary>
     public int Action;
@@ -65,6 +76,12 @@ public struct CharacterState
     public int BufferedTapLeft;
     public int BufferedTapRight;
     public int BufferedTapDown;
+    public int BufferedAttack;
+    /// <summary>A <see cref="MoveSlot"/>, meaningful during <see cref="CharacterAction.Attack"/> and <see cref="CharacterAction.AerialAttack"/>.</summary>
+    public int Move;
+    /// <summary>Remaining Ticks of Hitlag: the Character is frozen while it is above 0.</summary>
+    public int HitlagTicks;
+    public int Stocks;
     public int Reserved;
 
     public CharacterAction CurrentAction

@@ -148,18 +148,14 @@ public class StageCollisionTests
     }
 
     [Fact]
-    public void Leaving_the_blast_zone_resets_the_character_to_its_spawn_point()
+    public void Leaving_the_blast_zone_is_a_knockout_not_a_reset_to_spawn()
     {
-        // Milestone 2 has no Knockouts or Stocks yet: the Character is simply put back at its spawn.
+        // Milestone 2 put the Character back at its spawn; now it is a Knockout (see Combat/StockTests).
         var s = Scenario.Of(Fast).PlaceInAir(0, F(-120), F(-140));
-        s[0].JumpsUsed = 2;
 
-        s.RunUntil(x => x[0].Platform == MainPlatform);
+        s.RunUntil(x => x.ActionOf(0) != CharacterAction.Airborne);
 
-        Assert.Equal(TestData.Stage.Spawns[0].X, s[0].PositionX);
-        Assert.Equal(F(0), s[0].PositionY);
-        Assert.Equal(F(0), s[0].VelocityX);
-        Assert.Equal(0, s[0].JumpsUsed);
-        Assert.Equal(CharacterAction.Idle, s.ActionOf(0));
+        Assert.Equal(CharacterAction.KnockedOut, s.ActionOf(0));
+        Assert.Equal(TestData.Settings.Stocks.Stocks - 1, s[0].Stocks);
     }
 }

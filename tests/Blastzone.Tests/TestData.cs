@@ -39,14 +39,14 @@ static class TestData
             TrumpStunTicks = 20,
             TrumpRegrabCooldownTicks = 30,
         },
-        Combat = Combat,
+        Combat = CombatDefaults,
         Stocks = new StockSettings { Stocks = 4, RespawnDelayTicks = 60, RespawnPlatformTicks = 180, RespawnIntangibilityTicks = 120 },
         TeeterMaxSpeed = F("1.6"),
         WallJumpReach = F(2),
     };
 
     /// <summary>The approved defaults: the standard knockback formula's coefficients, Hitlag, Hitstun and Clank.</summary>
-    public static CombatSettings Combat => new()
+    public static CombatSettings CombatDefaults => new()
     {
         PercentDivisor = F(10), DamageDivisor = F(20), WeightNumerator = F(200), WeightOffset = F(100),
         Multiplier = F("1.4"), Additive = F(18), GrowthDivisor = F(100),
@@ -193,6 +193,7 @@ static class In
     public static PlayerInput Up => Stick(0, 127);
     public static PlayerInput Jump => Stick(0, 0, InputButtons.Jump);
     public static PlayerInput Shield => Stick(0, 0, InputButtons.Shield);
+    public static PlayerInput Attack => Stick(0, 0, InputButtons.Attack);
     public static PlayerInput With(this PlayerInput input, ushort buttons) => input with { Buttons = (ushort)(input.Buttons | buttons) };
 }
 

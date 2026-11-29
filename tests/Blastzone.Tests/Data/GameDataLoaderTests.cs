@@ -54,7 +54,7 @@ public class GameDataLoaderTests
         Assert.Equal(Melee, s.AirDodge);
         Assert.Equal(new BufferWindows { Jump = 6, Shield = 6, Dash = 6, Down = 6, Attack = 6 }, s.Buffer);
         Assert.False(s.Ledge.Trump);
-        Assert.Equal(Combat, s.Combat);
+        Assert.Equal(CombatDefaults, s.Combat);
         Assert.Equal(4, s.Stocks.Stocks);
         Assert.Equal(F("1.6"), s.TeeterMaxSpeed);
     }

@@ -33,6 +33,8 @@ public sealed partial class Match
             c.BufferedJump = BufferTicks(_settings.Buffer.Jump);
         if (input.Holds(InputButtons.Shield) && (c.PreviousButtons & InputButtons.Shield) == 0)
             c.BufferedShield = BufferTicks(_settings.Buffer.Shield);
+        if (input.Holds(InputButtons.Attack) && (c.PreviousButtons & InputButtons.Attack) == 0)
+            c.BufferedAttack = BufferTicks(_settings.Buffer.Attack);
     }
 
     /// <summary>
@@ -48,6 +50,7 @@ public sealed partial class Match
         if (c.BufferedTapLeft > 0) c.BufferedTapLeft--;
         if (c.BufferedTapRight > 0) c.BufferedTapRight--;
         if (c.BufferedTapDown > 0) c.BufferedTapDown--;
+        if (c.BufferedAttack > 0) c.BufferedAttack--;
     }
 
     /// <summary>The buffered horizontal tap direction (-1, +1), or 0 if none.</summary>
@@ -106,8 +109,35 @@ public sealed partial class Match
                 break;
         }
 
-        if (c.CurrentAction == CharacterAction.Trumped && c.ActionTick >= c.ActionDuration)
-            Enter(ref c, CharacterAction.Airborne);
+        switch (c.CurrentAction)
+        {
+            case CharacterAction.Trumped or CharacterAction.Hitstun or CharacterAction.AirRebound:
+                if (c.ActionTick >= c.ActionDuration)
+                    Enter(ref c, CharacterAction.Airborne);
+                break;
+            case CharacterAction.GroundHitstun or CharacterAction.Rebound:
+                if (c.ActionTick >= c.ActionDuration)
+                    Enter(ref c, CharacterAction.Idle);
+                break;
+            case CharacterAction.Attack:
+                if (c.ActionTick >= a.Moves[(MoveSlot)c.Move].TotalTicks)
+                    Enter(ref c, CharacterAction.Idle);
+                break;
+            case CharacterAction.AerialAttack:
+                if (c.ActionTick >= a.Moves[(MoveSlot)c.Move].TotalTicks)
+                    Enter(ref c, CharacterAction.Airborne);
+                break;
+            case CharacterAction.RespawnPlatform:
+                // Held still until its Timer runs out or the Player does anything; then it drops away.
+                if (c.ActionTick < c.ActionDuration && !AnyInput(input))
+                {
+                    c.VelocityX = Fixed.Zero;
+                    c.VelocityY = Fixed.Zero;
+                    return;
+                }
+                Enter(ref c, CharacterAction.Airborne);
+                break;
+        }
 
         if (CharacterActions.IsOnLedge(c.CurrentAction))
             ThinkLedge(ref c, a, input);
@@ -115,6 +145,20 @@ public sealed partial class Match
             ThinkGround(ref c, a, input);
         else
             ThinkAir(ref c, a, input);
+    }
+
+    bool AnyInput(PlayerInput input)
+    {
+        var walk = _settings.Stick.WalkThreshold;
+        return input.Buttons != 0 || input.StickX >= walk || input.StickX <= -walk || input.StickY >= walk || input.StickY <= -walk;
+    }
+
+    static void StartMove(ref CharacterState c, MoveSlot slot, CharacterAction action)
+    {
+        c.BufferedAttack = 0;
+        c.Move = (int)slot;
+        c.HitGroupsHit = 0;
+        Enter(ref c, action);
     }
 
     void ThinkGround(ref CharacterState c, CharacterAttributes a, PlayerInput input)
@@ -127,6 +171,20 @@ public sealed partial class Match
         {
             c.BufferedJump = 0;
             Enter(ref c, CharacterAction.JumpSquat);
+            ApplyTraction(ref c, a);
+            return;
+        }
+
+        if (c.BufferedAttack > 0 && actionable)
+        {
+            // Jab with a neutral stick; past the walk threshold, a tilt toward the stick.
+            if (input.StickX >= walk || input.StickX <= -walk)
+            {
+                c.Facing = input.StickX > 0 ? 1 : -1;
+                StartMove(ref c, MoveSlot.Tilt, CharacterAction.Attack);
+            }
+            else
+                StartMove(ref c, MoveSlot.Jab, CharacterAction.Attack);
             ApplyTraction(ref c, a);
             return;
         }
@@ -240,7 +298,9 @@ public sealed partial class Match
                 c.VelocityX = DriftTarget(a, input);
                 return; // like take-off, the jump Tick moves at full jump speed
             }
-            if (c.BufferedShield > 0 && c.AirDodgeUsed == 0)
+            if (c.BufferedAttack > 0)
+                StartMove(ref c, MoveSlot.Aerial, CharacterAction.AerialAttack);
+            else if (c.BufferedShield > 0 && c.AirDodgeUsed == 0)
             {
                 c.BufferedShield = 0;
                 StartAirDodge(ref c, a, input);
@@ -251,6 +311,13 @@ public sealed partial class Match
                 c.BufferedTapDown = 0;
                 c.FastFalling = 1;
             }
+        }
+
+        else if (c.CurrentAction is CharacterAction.Hitstun or CharacterAction.AirRebound)
+        {
+            // No drift and no actions: only gravity acts on the Character's own velocity.
+            ApplyGravity(ref c, a);
+            return;
         }
 
         else if (c.CurrentAction == CharacterAction.AirDodge)
@@ -336,7 +403,40 @@ public sealed partial class Match
             : FixedMath.Max(c.VelocityY - a.Gravity, -a.MaxFallSpeed);
     }
 
+    /// <summary>
+    /// Moves by the Character's own velocity plus its knockback velocity, kept apart so knockback can decay on
+    /// its own. A collision that stops the Character on an axis (landing, a wall, a ceiling) ends knockback on it.
+    /// </summary>
     void Move(ref CharacterState c, CharacterAttributes a)
+    {
+        if (CharacterActions.IsOnLedge(c.CurrentAction))
+        {
+            c.KnockbackX = Fixed.Zero;
+            c.KnockbackY = Fixed.Zero;
+        }
+        if (c.KnockbackX == Fixed.Zero && c.KnockbackY == Fixed.Zero)
+        {
+            MoveByVelocity(ref c, a);
+            return;
+        }
+        var (kx, ky) = (c.KnockbackX, c.KnockbackY);
+        var totalX = c.VelocityX + kx;
+        var totalY = c.VelocityY + ky;
+        c.VelocityX = totalX;
+        c.VelocityY = totalY;
+        MoveByVelocity(ref c, a);
+        if (c.VelocityX == totalX)
+            c.VelocityX = totalX - kx;
+        else
+            c.KnockbackX = Fixed.Zero;
+        if (c.VelocityY == totalY)
+            c.VelocityY = totalY - ky;
+        else
+            c.KnockbackY = Fixed.Zero;
+        DecayKnockback(ref c);
+    }
+
+    void MoveByVelocity(ref CharacterState c, CharacterAttributes a)
     {
         if (CharacterActions.IsOnLedge(c.CurrentAction))
             MoveOnLedge(ref c, a);
@@ -355,13 +455,15 @@ public sealed partial class Match
         if (c.PositionX >= platform.Left && c.PositionX <= platform.Right)
             return;
 
-        // Slow movement stops at the edge in Teeter; dashes, runs and fast slides go off it.
-        if (c.CurrentAction is not (CharacterAction.Dash or CharacterAction.Run)
-            && FixedMath.Abs(c.VelocityX) <= _settings.TeeterMaxSpeed)
+        // Attacks and rebounds stop at the edge. Slow movement stops there in Teeter; dashes, runs,
+        // fast slides and Hitstun go off it.
+        var stopsAtEdge = c.CurrentAction is CharacterAction.Attack or CharacterAction.Rebound;
+        if (stopsAtEdge || (c.CurrentAction is not (CharacterAction.Dash or CharacterAction.Run or CharacterAction.GroundHitstun)
+            && FixedMath.Abs(c.VelocityX) <= _settings.TeeterMaxSpeed))
         {
             c.PositionX = c.PositionX < platform.Left ? platform.Left : platform.Right;
             c.VelocityX = Fixed.Zero;
-            if (c.CurrentAction != CharacterAction.Teeter)
+            if (!stopsAtEdge && c.CurrentAction != CharacterAction.Teeter)
                 Enter(ref c, CharacterAction.Teeter);
             return;
         }
@@ -369,7 +471,10 @@ public sealed partial class Match
         // The Ground Probe left the platform: the Character leaves the edge (ADR 0009).
         c.Platform = -1;
         c.VelocityY = Fixed.Zero;
-        Enter(ref c, CharacterAction.Airborne);
+        if (c.CurrentAction == CharacterAction.GroundHitstun)
+            Enter(ref c, CharacterAction.Hitstun, RemainingTicks(c));
+        else
+            Enter(ref c, CharacterAction.Airborne);
     }
 
     void MoveAirborne(ref CharacterState c, CharacterAttributes a)
@@ -432,8 +537,15 @@ public sealed partial class Match
         c.Regrabs = 0;
         c.Ledge = -1;
 
+        if (c.CurrentAction == CharacterAction.Hitstun)
+        {
+            // Landing in Hitstun: vertical knockback ends (see Move) and the rest of the Hitstun slides on the ground.
+            Enter(ref c, CharacterAction.GroundHitstun, RemainingTicks(c));
+            return;
+        }
         var lag = c.CurrentAction switch
         {
+            CharacterAction.AerialAttack => a.Moves[(MoveSlot)c.Move].LandingLagTicks,
             CharacterAction.AirDodge => a.AirDodgeLandingTicks,
             CharacterAction.Helpless => a.HelplessLandingTicks,
             _ => a.LandingTicks,
@@ -443,6 +555,8 @@ public sealed partial class Match
         else
             Enter(ref c, CharacterAction.Idle);
     }
+
+    static int RemainingTicks(in CharacterState c) => c.ActionDuration > c.ActionTick ? c.ActionDuration - c.ActionTick : 0;
 
     static bool Overlaps(Rect box, Platform p) =>
         box.Right > p.Left && box.Left < p.Right && box.Top > p.Bottom && box.Bottom < p.Top;
