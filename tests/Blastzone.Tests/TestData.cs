@@ -25,7 +25,7 @@ static class TestData
             LedgeThreshold = 64,
             AirDodgeThreshold = 40,
         },
-        Buffer = new BufferWindows { Jump = 6, Shield = 6, Dash = 6, Down = 6 },
+        Buffer = new BufferWindows { Jump = 6, Shield = 6, Dash = 6, Down = 6, Attack = 6 },
         AirDodge = Melee,
         Ledge = new LedgeSettings
         {
@@ -39,8 +39,53 @@ static class TestData
             TrumpStunTicks = 20,
             TrumpRegrabCooldownTicks = 30,
         },
+        Combat = Combat,
+        Stocks = new StockSettings { Stocks = 4, RespawnDelayTicks = 60, RespawnPlatformTicks = 180, RespawnIntangibilityTicks = 120 },
         TeeterMaxSpeed = F("1.6"),
         WallJumpReach = F(2),
+    };
+
+    /// <summary>The approved defaults: the standard knockback formula's coefficients, Hitlag, Hitstun and Clank.</summary>
+    public static CombatSettings Combat => new()
+    {
+        PercentDivisor = F(10), DamageDivisor = F(20), WeightNumerator = F(200), WeightOffset = F(100),
+        Multiplier = F("1.4"), Additive = F(18), GrowthDivisor = F(100),
+        LaunchSpeedPerKnockback = F("0.03"), LaunchDecay = F("0.051"),
+        HitstunPerKnockback = F("0.4"),
+        HitlagDamageDivisor = F(3), HitlagBase = F(3), HitlagMaxTicks = 20,
+        ClankDamageThreshold = F(9), ClankHitlagTicks = 4, ReboundTicks = 15, AerialsClank = false,
+    };
+
+    static HitboxDefinition Hit(int group, int from, int to, Capsule shape, Fixed damage, Fixed bkb, Fixed kbg, Fixed angle) =>
+        new(group, from, to, shape, damage, bkb, kbg, angle, F(1));
+
+    static Capsule Circle(Fixed x, Fixed y, Fixed r) => new(x, y, x, y, r);
+
+    /// <summary>
+    /// Test moves. Jab: 3 startup, active Ticks 3-4, 10 recovery, 5% at 45 degrees. Tilt: a 12% sweetspot listed
+    /// before an 8% body in Hit Group 0, active 5-7. Aerial: a 10% circle around the body, active 4-11, Landing Lag 9.
+    /// </summary>
+    public static MoveSet Moves => new()
+    {
+        Jab = new MoveDefinition
+        {
+            Name = "Test Jab", Aerial = false, StartupTicks = 3, ActiveTicks = 2, RecoveryTicks = 10, LandingLagTicks = 0, ContentHash = 1,
+            Hitboxes = [Hit(0, 3, 4, new Capsule(F(4), F(10), F(10), F(10), F(3)), F(5), F(10), F(50), F(45))],
+        },
+        Tilt = new MoveDefinition
+        {
+            Name = "Test Tilt", Aerial = false, StartupTicks = 5, ActiveTicks = 3, RecoveryTicks = 12, LandingLagTicks = 0, ContentHash = 2,
+            Hitboxes =
+            [
+                Hit(0, 5, 7, Circle(F(14), F(8), F(3)), F(12), F(20), F(80), F(30)),
+                Hit(0, 5, 7, new Capsule(F(4), F(8), F(11), F(8), F(3)), F(8), F(15), F(60), F(30)),
+            ],
+        },
+        Aerial = new MoveDefinition
+        {
+            Name = "Test Aerial", Aerial = true, StartupTicks = 4, ActiveTicks = 8, RecoveryTicks = 12, LandingLagTicks = 9, ContentHash = 3,
+            Hitboxes = [Hit(0, 4, 11, Circle(F(0), F(9), F(9)), F(10), F(18), F(90), F(40))],
+        },
     };
 
     public static AirDodgeSettings Melee => new() { Directional = true, ZeroVelocityAtEnd = false, HelplessAfter = true };
@@ -67,6 +112,13 @@ static class TestData
             new SpawnPoint(F(-40), F(30), 1),
             new SpawnPoint(F(40), F(30), -1),
         ],
+        Respawns =
+        [
+            new SpawnPoint(F(-30), F(80), 1),
+            new SpawnPoint(F(30), F(80), -1),
+            new SpawnPoint(F(-60), F(80), 1),
+            new SpawnPoint(F(60), F(80), -1),
+        ],
         BlastZone = new Rect(F(-220), F(220), F(-150), F(200)),
     };
 
@@ -75,6 +127,7 @@ static class TestData
     {
         Name = "Fast",
         Weight = F(75),
+        Moves = Moves,
         WalkSpeed = F("1.5"), WalkAcceleration = F("0.2"),
         DashInitialSpeed = F("1.9"), DashTicks = 11,
         RunSpeed = F("2.2"), RunAcceleration = F("0.12"), RunTurnTicks = 6,

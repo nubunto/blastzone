@@ -16,13 +16,15 @@ public readonly record struct Rect(Fixed Left, Fixed Right, Fixed Bottom, Fixed 
     public bool Contains(Fixed x, Fixed y) => x >= Left && x <= Right && y >= Bottom && y <= Top;
 }
 
-/// <summary>The arena a Match is played on: its platforms, ledges, spawn points and Blast Zone.</summary>
+/// <summary>The arena a Match is played on: its platforms, ledges, spawn and respawn points and Blast Zone.</summary>
 public sealed record Stage
 {
     public required string Name { get; init; }
     public required Platform[] Platforms { get; init; }
     /// <summary>Spawn point per Player seat.</summary>
     public required SpawnPoint[] Spawns { get; init; }
+    /// <summary>Where each Player seat's Respawn Platform appears after a Knockout.</summary>
+    public required SpawnPoint[] Respawns { get; init; }
     public required Rect BlastZone { get; init; }
 
     /// <summary>Ledges in a fixed order: per platform, left then right.</summary>

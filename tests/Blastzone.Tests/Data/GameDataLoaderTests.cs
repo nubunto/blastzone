@@ -10,8 +10,14 @@ public class GameDataLoaderTests
     static string GameData(string relative) => Path.Combine(AppContext.BaseDirectory, "GameData", relative);
     static byte[] Bytes(string json) => Encoding.UTF8.GetBytes(json);
 
-    static CharacterAttributes Kestrel => GameDataLoader.LoadCharacter(File.ReadAllBytes(GameData("Characters/kestrel.json")), "kestrel.json");
-    static CharacterAttributes Bastion => GameDataLoader.LoadCharacter(File.ReadAllBytes(GameData("Characters/bastion.json")), "bastion.json");
+    /// <summary>Loads a shipped Character file with its shipped Move Definitions.</summary>
+    internal static CharacterAttributes LoadShipped(string file) => LoadCharacter(File.ReadAllBytes(GameData(file)), file);
+
+    static CharacterAttributes LoadCharacter(byte[] utf8, string source) =>
+        GameDataLoader.LoadCharacter(utf8, source, m => GameDataLoader.LoadMove(File.ReadAllBytes(GameData(m)), m));
+
+    static CharacterAttributes Kestrel => LoadShipped("Characters/kestrel.json");
+    static CharacterAttributes Bastion => LoadShipped("Characters/bastion.json");
     static MatchSettings GameSettings => GameDataLoader.LoadSettings(File.ReadAllBytes(GameData("settings.json")), "settings.json");
 
     [Fact]
@@ -46,8 +52,10 @@ public class GameDataLoaderTests
         var s = GameSettings;
         Assert.Equal(4, s.MaxCharacters);
         Assert.Equal(Melee, s.AirDodge);
-        Assert.Equal(new BufferWindows { Jump = 6, Shield = 6, Dash = 6, Down = 6 }, s.Buffer);
+        Assert.Equal(new BufferWindows { Jump = 6, Shield = 6, Dash = 6, Down = 6, Attack = 6 }, s.Buffer);
         Assert.False(s.Ledge.Trump);
+        Assert.Equal(Combat, s.Combat);
+        Assert.Equal(4, s.Stocks.Stocks);
         Assert.Equal(F("1.6"), s.TeeterMaxSpeed);
     }
 
@@ -62,6 +70,7 @@ public class GameDataLoaderTests
         Assert.Equal(2, stage.Ledges.Length);
         Assert.Equal(new Ledge(F(-70), F(0), -1, 0), stage.Ledges[0]);
         Assert.Equal(4, stage.Spawns.Length);
+        Assert.Equal(4, stage.Respawns.Length);
     }
 
     [Fact]
@@ -89,6 +98,14 @@ public class GameDataLoaderTests
           },
           "ledge": { "trump": true, "intangibilityTicks": 30, "regrabIntangibilityShrinkTicks": 8, "exitIntangibilityTicks": 5,
                      "regrabCooldownTicks": 20, "trumpVelocityX": 1.5, "trumpVelocityY": 1.5, "trumpStunTicks": 20, "trumpRegrabCooldownTicks": 30 },
+          "combat": {
+            "knockback": { "percentDivisor": 10, "damageDivisor": 20, "weightNumerator": 200, "weightOffset": 100,
+                           "multiplier": 1.4, "additive": 18, "growthDivisor": 100, "launchSpeedPerKnockback": 0.03, "launchDecay": 0.051 },
+            "hitstunPerKnockback": 0.4,
+            "hitlag": { "damageDivisor": 3, "base": 3, "maxTicks": 20 },
+            "clank": { "damageThreshold": 9, "hitlagTicks": 4, "reboundTicks": 15, "aerialsClank": false }
+          },
+          "stocks": { "count": 4, "respawnDelayTicks": 60, "respawnPlatformTicks": 180, "respawnIntangibilityTicks": 120 },
           "teeterMaxSpeed": 1.6,
           "wallJumpReach": 2
         }
@@ -113,7 +130,7 @@ public class GameDataLoaderTests
     {
         var s = GameDataLoader.LoadSettings(Bytes(WithSettings("", "{ \"default\": 6, \"jump\": 3, \"down\": 9 }")), "s");
 
-        Assert.Equal(new BufferWindows { Jump = 3, Shield = 6, Dash = 6, Down = 9 }, s.Buffer);
+        Assert.Equal(new BufferWindows { Jump = 3, Shield = 6, Dash = 6, Down = 9, Attack = 6 }, s.Buffer);
     }
 
     [Fact]
@@ -121,7 +138,7 @@ public class GameDataLoaderTests
     {
         var json = File.ReadAllText(GameData("Characters/kestrel.json")).Replace("\"walkSpeed\": 1.5,", "\"walkSpeed\": 1.5, \"walkSpeeed\": 2,");
 
-        var error = Assert.Throws<GameDataException>(() => GameDataLoader.LoadCharacter(Bytes(json), "kestrel.json"));
+        var error = Assert.Throws<GameDataException>(() => LoadCharacter(Bytes(json), "kestrel.json"));
 
         Assert.Contains("kestrel.json", error.Message);
         Assert.Contains("ground.walkSpeeed", error.Message);
@@ -132,7 +149,7 @@ public class GameDataLoaderTests
     {
         var json = File.ReadAllText(GameData("Characters/kestrel.json")).Replace("\"traction\": 0.08", "\"tractionX\": 0.08");
 
-        var error = Assert.Throws<GameDataException>(() => GameDataLoader.LoadCharacter(Bytes(json), "kestrel.json"));
+        var error = Assert.Throws<GameDataException>(() => LoadCharacter(Bytes(json), "kestrel.json"));
 
         Assert.Contains("ground.traction", error.Message);
     }
@@ -142,7 +159,7 @@ public class GameDataLoaderTests
     {
         var json = File.ReadAllText(GameData("Characters/kestrel.json")).Replace("\"gravity\": 0.23", "\"gravity\": 2.3e-1");
 
-        var error = Assert.Throws<GameDataException>(() => GameDataLoader.LoadCharacter(Bytes(json), "kestrel.json"));
+        var error = Assert.Throws<GameDataException>(() => LoadCharacter(Bytes(json), "kestrel.json"));
 
         Assert.Contains("air.gravity", error.Message);
     }

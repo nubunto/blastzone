@@ -1,0 +1,10 @@
+{
+  // Slow, heavy jab.
+  "name": "Bastion Jab",
+  "kind": "grounded",
+  "startupTicks": 4, "activeTicks": 2, "recoveryTicks": 14,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 4, "activeTo": 5, "x1": 6, "y1": 15, "x2": 13, "y2": 15, "radius": 4,
+      "damage": 5, "baseKnockback": 15, "knockbackGrowth": 30, "angle": 45, "hitlagMultiplier": 1 }
+  ]
+}

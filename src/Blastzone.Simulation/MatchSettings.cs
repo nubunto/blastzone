@@ -14,6 +14,8 @@ public sealed record MatchSettings
     public required BufferWindows Buffer { get; init; }
     public required AirDodgeSettings AirDodge { get; init; }
     public required LedgeSettings Ledge { get; init; }
+    public required CombatSettings Combat { get; init; }
+    public required StockSettings Stocks { get; init; }
 
     /// <summary>A grounded Character at or below this horizontal speed stops at an edge in Teeter instead of leaving it.</summary>
     public required Fixed TeeterMaxSpeed { get; init; }
@@ -48,6 +50,8 @@ public sealed record BufferWindows
     public required int Dash { get; init; }
     /// <summary>Down taps: fast-fall, drop-through.</summary>
     public required int Down { get; init; }
+    /// <summary>Attack presses: jab, tilt, aerial.</summary>
+    public required int Attack { get; init; }
 }
 
 /// <summary>The knobs Air Dodge presets (Melee, Ultimate, Rivals 2 style) are built from, as data.</summary>
@@ -80,4 +84,51 @@ public sealed record LedgeSettings
     public required int TrumpStunTicks { get; init; }
     /// <summary>Ticks after being trumped before the Character can grab a ledge again.</summary>
     public required int TrumpRegrabCooldownTicks { get; init; }
+}
+
+/// <summary>
+/// The knobs of hit resolution (ADR 0005). Knockback uses the standard platform-fighter formula with every
+/// coefficient here: with p the target's % after the hit, d the damage, w the target's weight and g the growth,
+/// knockback = ((((p / PercentDivisor + p * d / DamageDivisor) * WeightNumerator / (w + WeightOffset)) * Multiplier
+/// + Additive) * g / GrowthDivisor) + base knockback.
+/// </summary>
+public sealed record CombatSettings
+{
+    public required Fixed PercentDivisor { get; init; }
+    public required Fixed DamageDivisor { get; init; }
+    public required Fixed WeightNumerator { get; init; }
+    public required Fixed WeightOffset { get; init; }
+    public required Fixed Multiplier { get; init; }
+    public required Fixed Additive { get; init; }
+    public required Fixed GrowthDivisor { get; init; }
+    /// <summary>Launch speed in units per Tick for each point of knockback.</summary>
+    public required Fixed LaunchSpeedPerKnockback { get; init; }
+    /// <summary>Launch speed lost every Tick, along the launch direction.</summary>
+    public required Fixed LaunchDecay { get; init; }
+    /// <summary>Hitstun Ticks = floor(knockback * this).</summary>
+    public required Fixed HitstunPerKnockback { get; init; }
+    /// <summary>Hitlag Ticks = floor((damage / HitlagDamageDivisor + HitlagBase) * Hitbox multiplier), at most HitlagMaxTicks.</summary>
+    public required Fixed HitlagDamageDivisor { get; init; }
+    public required Fixed HitlagBase { get; init; }
+    public required int HitlagMaxTicks { get; init; }
+    /// <summary>Hitboxes whose damage differs by at most this much Clank: both attacks are cancelled.</summary>
+    public required Fixed ClankDamageThreshold { get; init; }
+    /// <summary>Hitlag on both Characters when their Hitboxes collide.</summary>
+    public required int ClankHitlagTicks { get; init; }
+    /// <summary>Ticks a Character whose attack was cancelled by a Hitbox collision can't act.</summary>
+    public required int ReboundTicks { get; init; }
+    /// <summary>False: aerial Hitboxes never collide with other Hitboxes, so those overlaps can only Trade.</summary>
+    public required bool AerialsClank { get; init; }
+}
+
+/// <summary>Stocks and respawning (glossary: Stock, Knockout, Respawn Platform).</summary>
+public sealed record StockSettings
+{
+    public required int Stocks { get; init; }
+    /// <summary>Ticks between a Knockout and appearing on the Respawn Platform.</summary>
+    public required int RespawnDelayTicks { get; init; }
+    /// <summary>Longest a Character can stay on the Respawn Platform before it drops.</summary>
+    public required int RespawnPlatformTicks { get; init; }
+    /// <summary>Intangibility given on appearing on the Respawn Platform.</summary>
+    public required int RespawnIntangibilityTicks { get; init; }
 }

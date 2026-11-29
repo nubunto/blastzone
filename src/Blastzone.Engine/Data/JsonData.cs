@@ -101,7 +101,8 @@ public sealed class JsonData
         }
     }
 
-    GameDataException Error(string message) => new($"{_source}: '{Path}' {message}");
+    /// <summary>An error about this value, naming the file and key path.</summary>
+    public GameDataException Error(string message) => new($"{_source}: '{Path}' {message}");
 
     JsonData Expect(Kind kind)
     {

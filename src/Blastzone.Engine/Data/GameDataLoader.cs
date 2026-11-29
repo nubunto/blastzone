@@ -1,4 +1,5 @@
 using Blastzone.Simulation;
+using Blastzone.Simulation.Numerics;
 
 namespace Blastzone.Engine.Data;
 
@@ -54,6 +55,7 @@ public static class GameDataLoader
                 Shield = Window("shield"),
                 Dash = Window("dash"),
                 Down = Window("down"),
+                Attack = Window("attack"),
             },
             AirDodge = airDodge,
             Ledge = new LedgeSettings
@@ -68,6 +70,14 @@ public static class GameDataLoader
                 TrumpStunTicks = ledge["trumpStunTicks"].Int,
                 TrumpRegrabCooldownTicks = ledge["trumpRegrabCooldownTicks"].Int,
             },
+            Combat = LoadCombat(root["combat"]),
+            Stocks = new StockSettings
+            {
+                Stocks = Positive(root["stocks"]["count"]),
+                RespawnDelayTicks = NonNegative(root["stocks"]["respawnDelayTicks"]),
+                RespawnPlatformTicks = NonNegative(root["stocks"]["respawnPlatformTicks"]),
+                RespawnIntangibilityTicks = NonNegative(root["stocks"]["respawnIntangibilityTicks"]),
+            },
             TeeterMaxSpeed = root["teeterMaxSpeed"].Fixed,
             WallJumpReach = root["wallJumpReach"].Fixed,
         };
@@ -75,9 +85,142 @@ public static class GameDataLoader
         return settings;
     }
 
-    public static CharacterAttributes LoadCharacter(ReadOnlySpan<byte> utf8, string source)
+    static CombatSettings LoadCombat(JsonData combat)
+    {
+        var knockback = combat["knockback"];
+        var hitlag = combat["hitlag"];
+        var clank = combat["clank"];
+        return new CombatSettings
+        {
+            PercentDivisor = knockback["percentDivisor"].Fixed,
+            DamageDivisor = knockback["damageDivisor"].Fixed,
+            WeightNumerator = knockback["weightNumerator"].Fixed,
+            WeightOffset = knockback["weightOffset"].Fixed,
+            Multiplier = knockback["multiplier"].Fixed,
+            Additive = knockback["additive"].Fixed,
+            GrowthDivisor = knockback["growthDivisor"].Fixed,
+            LaunchSpeedPerKnockback = knockback["launchSpeedPerKnockback"].Fixed,
+            LaunchDecay = knockback["launchDecay"].Fixed,
+            HitstunPerKnockback = combat["hitstunPerKnockback"].Fixed,
+            HitlagDamageDivisor = hitlag["damageDivisor"].Fixed,
+            HitlagBase = hitlag["base"].Fixed,
+            HitlagMaxTicks = NonNegative(hitlag["maxTicks"]),
+            ClankDamageThreshold = clank["damageThreshold"].Fixed,
+            ClankHitlagTicks = NonNegative(clank["hitlagTicks"]),
+            ReboundTicks = NonNegative(clank["reboundTicks"]),
+            AerialsClank = clank["aerialsClank"].Bool,
+        };
+    }
+
+    static int NonNegative(JsonData value)
+    {
+        var n = value.Int;
+        if (n < 0)
+            throw value.Error("must not be negative.");
+        return n;
+    }
+
+    static int Positive(JsonData value)
+    {
+        var n = value.Int;
+        if (n <= 0)
+            throw value.Error("must be at least 1.");
+        return n;
+    }
+
+    static Fixed PositiveFixed(JsonData value)
+    {
+        var n = value.Fixed;
+        if (n <= Fixed.Zero)
+            throw value.Error("must be greater than 0.");
+        return n;
+    }
+
+    static Fixed NonNegativeFixed(JsonData value)
+    {
+        var n = value.Fixed;
+        if (n < Fixed.Zero)
+            throw value.Error("must not be negative.");
+        return n;
+    }
+
+    /// <summary>64-bit FNV-1a over the bytes of a data file: the Move Definition hash (ADR 0006, ADR 0010).</summary>
+    public static ulong ContentHash(ReadOnlySpan<byte> utf8)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var b in utf8)
+            hash = unchecked((hash ^ b) * 1099511628211UL);
+        return hash;
+    }
+
+    /// <summary>
+    /// Reads one Move Definition. Hitbox Ticks count from 0 on the Tick the move starts, and every Hitbox must be
+    /// active inside the move's active window. <c>landingLagTicks</c> is required for aerials and unknown elsewhere.
+    /// </summary>
+    public static MoveDefinition LoadMove(ReadOnlySpan<byte> utf8, string source)
     {
         var root = JsonData.Parse(utf8, source);
+        var kind = root["kind"];
+        var aerial = kind.String switch
+        {
+            "grounded" => false,
+            "aerial" => true,
+            _ => throw kind.Error($"must be \"grounded\" or \"aerial\", not \"{kind.String}\"."),
+        };
+        var startup = NonNegative(root["startupTicks"]);
+        var active = Positive(root["activeTicks"]);
+        var recovery = NonNegative(root["recoveryTicks"]);
+        var landingLag = aerial ? NonNegative(root["landingLagTicks"]) : 0;
+        var hitboxes = new List<HitboxDefinition>();
+        foreach (var h in root["hitboxes"].Items)
+        {
+            var from = NonNegative(h["activeFrom"]);
+            var to = NonNegative(h["activeTo"]);
+            if (from < startup || to >= startup + active || to < from)
+                throw h.Error($"must be active inside the move's active window (Ticks {startup} to {startup + active - 1}), not {from} to {to}.");
+            hitboxes.Add(new HitboxDefinition(
+                HitGroup: NonNegative(h["hitGroup"]),
+                ActiveFrom: from,
+                ActiveTo: to,
+                Shape: new Capsule(h["x1"].Fixed, h["y1"].Fixed, h["x2"].Fixed, h["y2"].Fixed, PositiveFixed(h["radius"])),
+                Damage: NonNegativeFixed(h["damage"]),
+                BaseKnockback: NonNegativeFixed(h["baseKnockback"]),
+                KnockbackGrowth: NonNegativeFixed(h["knockbackGrowth"]),
+                Angle: h["angle"].Fixed,
+                HitlagMultiplier: NonNegativeFixed(h["hitlagMultiplier"])));
+        }
+        var move = new MoveDefinition
+        {
+            Name = root["name"].String,
+            Aerial = aerial,
+            StartupTicks = startup,
+            ActiveTicks = active,
+            RecoveryTicks = recovery,
+            LandingLagTicks = landingLag,
+            Hitboxes = hitboxes.ToArray(),
+            ContentHash = ContentHash(utf8),
+        };
+        root.RejectUnknownKeys();
+        return move;
+    }
+
+    /// <summary>
+    /// Reads a Character. Its <c>moves</c> name a Move Definition file per slot; <paramref name="loadMove"/> turns
+    /// that path (relative to the data folder) into a Move Definition.
+    /// </summary>
+    public static CharacterAttributes LoadCharacter(ReadOnlySpan<byte> utf8, string source, Func<string, MoveDefinition> loadMove)
+    {
+        var root = JsonData.Parse(utf8, source);
+        var movesJson = root["moves"];
+        MoveDefinition Move(string slot, bool aerial)
+        {
+            var path = movesJson[slot];
+            var move = loadMove(path.String);
+            if (move.Aerial != aerial)
+                throw path.Error($"must name {(aerial ? "an aerial" : "a grounded move")}, but '{path.String}' is {(move.Aerial ? "an aerial" : "grounded")}.");
+            return move;
+        }
+        var moves = new MoveSet { Jab = Move("jab", false), Tilt = Move("tilt", false), Aerial = Move("aerial", true) };
         var ground = root["ground"];
         var air = root["air"];
         var jump = root["jump"];
@@ -94,7 +237,8 @@ public static class GameDataLoader
         var character = new CharacterAttributes
         {
             Name = root["name"].String,
-            Weight = root["weight"].Fixed,
+            Weight = PositiveFixed(root["weight"]),
+            Moves = moves,
             WalkSpeed = ground["walkSpeed"].Fixed,
             WalkAcceleration = ground["walkAcceleration"].Fixed,
             DashInitialSpeed = ground["dashInitialSpeed"].Fixed,
@@ -157,6 +301,9 @@ public static class GameDataLoader
         var spawns = new List<SpawnPoint>();
         foreach (var s in root["spawns"].Items)
             spawns.Add(new SpawnPoint(s["x"].Fixed, s["y"].Fixed, s["facing"].Int));
+        var respawns = new List<SpawnPoint>();
+        foreach (var s in root["respawns"].Items)
+            respawns.Add(new SpawnPoint(s["x"].Fixed, s["y"].Fixed, s["facing"].Int));
         var blast = root["blastZone"];
 
         var stage = new Stage
@@ -164,6 +311,7 @@ public static class GameDataLoader
             Name = root["name"].String,
             Platforms = platforms.ToArray(),
             Spawns = spawns.ToArray(),
+            Respawns = respawns.ToArray(),
             BlastZone = new Rect(blast["left"].Fixed, blast["right"].Fixed, blast["bottom"].Fixed, blast["top"].Fixed),
         };
         root.RejectUnknownKeys();
@@ -183,7 +331,7 @@ public static class GameDataLoader
         }
         var settings = Load("settings.json", (b, s) => LoadSettings(b, s));
         var stage = Load(stageFile, (b, s) => LoadStage(b, s));
-        var characters = characterFiles.Select(f => Load(f, (b, s) => LoadCharacter(b, s))).ToArray();
+        var characters = characterFiles.Select(f => Load(f, (b, s) => LoadCharacter(b, s, m => Load(m, (mb, ms) => LoadMove(mb, ms))))).ToArray();
         return new GameData(settings, stage, characters);
     }
 }
