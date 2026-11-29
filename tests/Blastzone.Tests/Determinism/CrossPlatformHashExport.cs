@@ -27,7 +27,7 @@ public class CrossPlatformHashExport
     static string Build()
     {
         var builder = new StringBuilder();
-        builder.Append("# Blastzone determinism hashes, format 2\n");
+        builder.Append("# Blastzone determinism hashes, format 3\n");
         builder.Append("fixed-point ").Append(FixedPointDigest().ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
 
         var hashes = TestMatches.StraightPlayback(InputStreams.Generate());
@@ -35,14 +35,15 @@ public class CrossPlatformHashExport
             builder.Append("tick ").Append(tick.ToString(CultureInfo.InvariantCulture))
                 .Append(' ').Append(hashes[tick].ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
 
-        // The scripted stream exercises every movement option (see ScriptedStreamTests).
-        var scripted = ScriptedStreams.Generate();
-        var match = ScriptedStreams.CreateMatch();
-        for (var tick = 0; tick < InputStreams.DefaultTicks; tick++)
+        // The scripted streams exercise every movement and combat option (see ScriptedStreamTests).
+        // Lines are "<stream> <tick> <hash>": "scripted" is the movement stream, then "combat" and "aerial-clank".
+        foreach (var scripted in ScriptedStreamTests.All())
         {
-            match.Step(TestMatches.InputsAt(scripted, tick));
-            builder.Append("scripted ").Append(tick.ToString(CultureInfo.InvariantCulture))
-                .Append(' ').Append(match.State.ComputeHash().ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
+            var label = scripted.Name == "movement" ? "scripted" : scripted.Name;
+            var scriptedHashes = ScriptedStreamTests.StraightPlayback(scripted);
+            for (var tick = 0; tick < scriptedHashes.Length; tick++)
+                builder.Append(label).Append(' ').Append(tick.ToString(CultureInfo.InvariantCulture))
+                    .Append(' ').Append(scriptedHashes[tick].ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
         }
         return builder.ToString();
     }

@@ -54,7 +54,7 @@ public static class ScriptedStreams
         .Hold(S(0, 0, J)).Hold(S(127, -127, Sh), 5).Hold(N, 40)      // wavedash right
         .Hold(S(0, 0, J)).Hold(S(-127, -127, Sh), 5).Hold(N, 40)     // wavedash left
         .Hold(S(0, 0, J)).Hold(N, 12).Hold(S(0, 127, Sh)).Hold(N, 90) // air dodge up, helpless, helpless landing
-        .Hold(S(127), 90).Hold(N, 200);                              // run off the right edge, fall out, respawn
+        .Hold(S(127), 90).Hold(N, 200);                              // run off the right edge: Knockout, Respawn Platform
 
     /// <summary>Player 3 (Fast, spawns on the left platform): drop-through, Teeter, ledge options, Wall Jump, ledgedash.</summary>
     static Script Player3() => new Script()
@@ -115,7 +115,7 @@ public static class ScriptedStreams
     public static int ScriptedTicks => new[] { Player1(), Player2(), Player3(), Player4() }.Max(s => s.Inputs.Count);
 }
 
-/// <summary>Which movement options a Match went through, observed from its state after every Tick.</summary>
+/// <summary>Which movement and combat options a Match went through, observed from its state and events after every Tick.</summary>
 public sealed class MovementCoverage
 {
     readonly HashSet<string> _seen = [];
@@ -128,12 +128,22 @@ public sealed class MovementCoverage
         .. Enum.GetNames<CharacterAction>(),
         "DoubleJump", "ShortHop", "FullHop", "FastFall", "DropThrough", "Wavedash", "HelplessLanding",
         "WallJump", "LedgeRegrab", "LedgeExitIntangibility", "RunOffEdge",
+        .. Enum.GetNames<SimulationEventKind>(), "Trade",
     ];
 
     public IEnumerable<string> Missing => All.Where(o => !_seen.Contains(o));
 
     public void Observe(Match match)
     {
+        var events = match.Events;
+        foreach (var e in events)
+        {
+            _seen.Add(e.Kind.ToString());
+            foreach (var other in events)
+                if (e.Kind == SimulationEventKind.Hit && other.Kind == SimulationEventKind.Hit
+                    && e.Character == other.Other && e.Other == other.Character)
+                    _seen.Add("Trade");
+        }
         var characters = match.State.Characters;
         for (var i = 0; i < match.CharacterCount; i++)
         {
