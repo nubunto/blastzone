@@ -1,0 +1,10 @@
+{
+  // Forward tilt: a long, strong swing.
+  "name": "Bastion Forward Tilt",
+  "kind": "grounded",
+  "startupTicks": 9, "activeTicks": 4, "recoveryTicks": 22,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 9, "activeTo": 12, "x1": 6, "y1": 11, "x2": 20, "y2": 11, "radius": 4.5,
+      "damage": 14, "baseKnockback": 25, "knockbackGrowth": 95, "angle": 38, "hitlagMultiplier": 1.2 }
+  ]
+}

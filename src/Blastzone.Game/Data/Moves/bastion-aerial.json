@@ -1,0 +1,10 @@
+{
+  // Neutral aerial: a body splash.
+  "name": "Bastion Neutral Aerial",
+  "kind": "aerial",
+  "startupTicks": 6, "activeTicks": 8, "recoveryTicks": 18, "landingLagTicks": 12,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 6, "activeTo": 13, "x1": 0, "y1": 11, "x2": 0, "y2": 11, "radius": 11,
+      "damage": 12, "baseKnockback": 22, "knockbackGrowth": 85, "angle": 45, "hitlagMultiplier": 1 }
+  ]
+}

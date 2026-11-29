@@ -1,0 +1,12 @@
+{
+  // Forward tilt: a sweetspot at the toe is listed first, so it wins over the leg in the same Hit Group.
+  "name": "Kestrel Forward Tilt",
+  "kind": "grounded",
+  "startupTicks": 5, "activeTicks": 3, "recoveryTicks": 15,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 5, "activeTo": 7, "x1": 15, "y1": 8, "x2": 15, "y2": 8, "radius": 3,
+      "damage": 9, "baseKnockback": 20, "knockbackGrowth": 85, "angle": 35, "hitlagMultiplier": 1 },
+    { "hitGroup": 0, "activeFrom": 5, "activeTo": 7, "x1": 4, "y1": 8, "x2": 12, "y2": 8, "radius": 3,
+      "damage": 7, "baseKnockback": 15, "knockbackGrowth": 70, "angle": 35, "hitlagMultiplier": 1 }
+  ]
+}

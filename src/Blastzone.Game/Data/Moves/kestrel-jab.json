@@ -1,0 +1,10 @@
+{
+  // Quick jab. Ticks count from 0 on the Tick the move starts; shapes are relative to the Ground Probe, facing right.
+  "name": "Kestrel Jab",
+  "kind": "grounded",
+  "startupTicks": 2, "activeTicks": 2, "recoveryTicks": 9,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 2, "activeTo": 3, "x1": 4, "y1": 12, "x2": 10, "y2": 12, "radius": 3,
+      "damage": 3, "baseKnockback": 12, "knockbackGrowth": 25, "angle": 50, "hitlagMultiplier": 1 }
+  ]
+}

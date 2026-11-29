@@ -2,6 +2,8 @@
   // Fast and light: 3 jumps in all (ground jump + 2 double jumps), can Wall Jump.
   "name": "Kestrel",
   "weight": 75,
+  // Move Definitions, relative to the data folder (ADR 0006).
+  "moves": { "jab": "Moves/kestrel-jab.json", "tilt": "Moves/kestrel-tilt.json", "aerial": "Moves/kestrel-aerial.json" },
   "ground": {
     "walkSpeed": 1.5, "walkAcceleration": 0.2,
     "dashInitialSpeed": 1.9, "dashTicks": 11,

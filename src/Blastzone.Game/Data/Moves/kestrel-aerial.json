@@ -1,0 +1,12 @@
+{
+  // Neutral aerial: strong early, weaker late; one Hit Group, so it hits a target once.
+  "name": "Kestrel Neutral Aerial",
+  "kind": "aerial",
+  "startupTicks": 4, "activeTicks": 10, "recoveryTicks": 12, "landingLagTicks": 8,
+  "hitboxes": [
+    { "hitGroup": 0, "activeFrom": 4, "activeTo": 6, "x1": 0, "y1": 9, "x2": 0, "y2": 9, "radius": 9,
+      "damage": 10, "baseKnockback": 18, "knockbackGrowth": 90, "angle": 40, "hitlagMultiplier": 1 },
+    { "hitGroup": 0, "activeFrom": 7, "activeTo": 13, "x1": 0, "y1": 9, "x2": 0, "y2": 9, "radius": 8,
+      "damage": 6, "baseKnockback": 10, "knockbackGrowth": 70, "angle": 40, "hitlagMultiplier": 1 }
+  ]
+}

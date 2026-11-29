@@ -13,15 +13,18 @@ public sealed partial class Match
     readonly Stage _stage;
     readonly Platform[] _platforms;
     readonly Ledge[] _ledges;
-    readonly CharacterAttributes[] _characters;
+    CharacterAttributes[] _characters;
 
     /// <param name="characters">The Character each Player drives, by seat.</param>
     public Match(MatchSettings settings, Stage stage, CharacterAttributes[] characters)
     {
         if (characters.Length == 0 || characters.Length > settings.MaxCharacters)
             throw new ArgumentException($"A Match needs 1 to {settings.MaxCharacters} Characters.", nameof(characters));
-        if (stage.Spawns.Length < characters.Length)
-            throw new ArgumentException($"Stage '{stage.Name}' has {stage.Spawns.Length} spawn points for {characters.Length} Players.", nameof(stage));
+        if (stage.Spawns.Length < characters.Length || stage.Respawns.Length < characters.Length)
+            throw new ArgumentException($"Stage '{stage.Name}' needs a spawn and a respawn point for each of {characters.Length} Players.", nameof(stage));
+        if (settings.MaxCharacters * MaxHitGroups > 64)
+            throw new ArgumentException($"At most {64 / MaxHitGroups} Characters fit the Hit Group mask.", nameof(settings));
+        CheckMoves(characters);
 
         _settings = settings;
         _stage = stage;
@@ -31,7 +34,14 @@ public sealed partial class Match
         State = new MatchState(settings.MaxCharacters);
         State.Header.CharacterCount = characters.Length;
         for (var i = 0; i < characters.Length; i++)
+        {
             Spawn(ref State.Characters[i], i);
+            State.Characters[i].Stocks = settings.Stocks.Stocks;
+        }
+        var n = settings.MaxCharacters;
+        _events = new SimulationEvent[n * n * 2 + n * 2 + 1];
+        _frozen = new bool[n];
+        _struck = new bool[n];
     }
 
     public MatchState State { get; }
@@ -40,6 +50,42 @@ public sealed partial class Match
     public ReadOnlySpan<Ledge> Ledges => _ledges;
     public int CharacterCount => _characters.Length;
     public CharacterAttributes Attributes(int character) => _characters[character];
+
+    /// <summary>
+    /// The Move Definition hashes of every Character, folded in seat order (ADR 0006, ADR 0010). Replays and
+    /// netplay compare it; a hot reload changes it, since the Match now runs on different data.
+    /// </summary>
+    public ulong DataHash
+    {
+        get
+        {
+            var hash = 14695981039346656037UL;
+            foreach (var c in _characters)
+                for (var shift = 0; shift < 64; shift += 8)
+                    hash = unchecked((hash ^ ((c.Moves.ContentHash >> shift) & 0xFF)) * 1099511628211UL);
+            return hash;
+        }
+    }
+
+    /// <summary>
+    /// Swaps in reloaded Character data (development hot reload). State is untouched: a move in progress continues
+    /// on the new data from its current Tick, and ends at once if the new move is shorter.
+    /// </summary>
+    public void ReplaceCharacters(CharacterAttributes[] characters)
+    {
+        if (characters.Length != _characters.Length)
+            throw new ArgumentException($"The Match has {_characters.Length} Characters, not {characters.Length}.", nameof(characters));
+        CheckMoves(characters);
+        _characters = characters;
+    }
+
+    static void CheckMoves(CharacterAttributes[] characters)
+    {
+        foreach (var c in characters)
+            foreach (var slot in new[] { MoveSlot.Jab, MoveSlot.Tilt, MoveSlot.Aerial })
+                if (c.Moves[slot].MaxHitGroup >= MaxHitGroups)
+                    throw new ArgumentException($"{c.Name}'s {c.Moves[slot].Name} uses Hit Group {c.Moves[slot].MaxHitGroup}; at most {MaxHitGroups - 1} is allowed.", nameof(characters));
+    }
 
     /// <summary>The Collision Box of a Character in its current action: (left, right, bottom, top).</summary>
     public Rect CollisionBox(int character)
@@ -61,12 +107,28 @@ public sealed partial class Match
         if (inputs.Length > State.MaxCharacters)
             throw new ArgumentException($"{inputs.Length} inputs for {State.MaxCharacters} Characters.", nameof(inputs));
 
-        var characters = State.Characters;
+        _eventCount = 0;
+        if (State.Header.Result != 0)
+        {
+            State.Header.Tick++; // the Match is over: nothing moves
+            return;
+        }
+        Array.Clear(_frozen);
+        Array.Clear(_struck);
+
         for (var i = 0; i < _characters.Length; i++)
         {
             var input = i < inputs.Length ? inputs[i] : default;
             StepCharacter(i, input);
         }
+        ResolveHits();
+        ResolveBlastZones();
+
+        // Frozen Characters don't advance; Hitstun and rebounds begun this Tick start counting after Hitlag.
+        var characters = State.Characters;
+        for (var i = 0; i < _characters.Length; i++)
+            if (!_frozen[i] && !_struck[i])
+                characters[i].ActionTick++;
         State.Header.Tick++;
     }
 
@@ -74,6 +136,24 @@ public sealed partial class Match
     {
         ref var c = ref State.Characters[index];
         var a = _characters[index];
+
+        if (CharacterActions.IsOut(c.CurrentAction))
+        {
+            if (c.CurrentAction == CharacterAction.KnockedOut && c.ActionTick >= c.ActionDuration)
+                Respawn(ref c, index);
+            RememberInput(ref c, input);
+            return;
+        }
+        if (c.HitlagTicks > 0)
+        {
+            // Frozen in Hitlag: presses still go into the Buffer Window, nothing else happens.
+            c.HitlagTicks--;
+            _frozen[index] = true;
+            UpdateBuffers(ref c, input);
+            ExpireBuffers(ref c);
+            RememberInput(ref c, input);
+            return;
+        }
 
         // Timers count down at the start of the Tick, so a value set during a Tick reads exactly at its end.
         if (c.IntangibleTicks > 0)
@@ -86,14 +166,16 @@ public sealed partial class Match
         Move(ref c, a);
         if (c.CurrentAction is CharacterAction.Airborne or CharacterAction.Helpless)
             TryGrabLedge(ref c, a, index);
-        if (!_stage.BlastZone.Contains(c.PositionX, c.PositionY))
-            Spawn(ref c, index); // Milestone 2: no Knockouts or Stocks yet, just put the Character back.
 
         ExpireBuffers(ref c);
+        RememberInput(ref c, input);
+    }
+
+    static void RememberInput(ref CharacterState c, PlayerInput input)
+    {
         c.PreviousStickX = input.StickX;
         c.PreviousStickY = input.StickY;
         c.PreviousButtons = input.Buttons;
-        c.ActionTick++;
     }
 
     /// <summary>Puts a Character at its spawn point, standing if the spawn is on a platform top.</summary>

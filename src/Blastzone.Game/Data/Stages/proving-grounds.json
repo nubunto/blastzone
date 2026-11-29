@@ -13,5 +13,12 @@
     { "x": -40, "y": 30, "facing": 1 },
     { "x": 40, "y": 30, "facing": -1 }
   ],
+  // Respawn Platform per seat, above the Stage.
+  "respawns": [
+    { "x": -30, "y": 80, "facing": 1 },
+    { "x": 30, "y": 80, "facing": -1 },
+    { "x": -60, "y": 80, "facing": 1 },
+    { "x": 60, "y": 80, "facing": -1 }
+  ],
   "blastZone": { "left": -220, "right": 220, "bottom": -150, "top": 200 }
 }

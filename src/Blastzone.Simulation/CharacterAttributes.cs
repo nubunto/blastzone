@@ -19,8 +19,10 @@ public enum BoxKind { Standing, Crouching, Airborne, Ledge }
 public sealed record CharacterAttributes
 {
     public required string Name { get; init; }
-    /// <summary>Unused until knockback (milestone 3).</summary>
+    /// <summary>Heavier Characters are launched less (see <see cref="CombatSettings"/>).</summary>
     public required Fixed Weight { get; init; }
+    /// <summary>The Character's Move Definitions (ADR 0006).</summary>
+    public required MoveSet Moves { get; init; }
 
     // Ground
     public required Fixed WalkSpeed { get; init; }

@@ -2,6 +2,8 @@
   // Heavy: 1 double jump, no Wall Jump.
   "name": "Bastion",
   "weight": 115,
+  // Move Definitions, relative to the data folder (ADR 0006).
+  "moves": { "jab": "Moves/bastion-jab.json", "tilt": "Moves/bastion-tilt.json", "aerial": "Moves/bastion-aerial.json" },
   "ground": {
     "walkSpeed": 0.9, "walkAcceleration": 0.12,
     "dashInitialSpeed": 1.5, "dashTicks": 15,

@@ -10,7 +10,7 @@
     "airDodgeThreshold": 40
   },
   // Buffer Window in Ticks: "default" for every action type, optionally overridden per type
-  // ("jump", "shield", "dash", "down").
+  // ("jump", "shield", "dash", "down", "attack").
   "bufferWindow": { "default": 6 },
   // Air Dodge presets are data: pick one with "airDodge" (the Engine falls back to "melee").
   "airDodge": "melee",
@@ -30,6 +30,24 @@
     "trumpStunTicks": 20,
     "trumpRegrabCooldownTicks": 30
   },
+  // Hit resolution (ADR 0005). Knockback is the standard platform-fighter formula, with p the target's % after
+  // the hit, d the damage, w the weight, g the growth and b the base knockback:
+  // ((((p / percentDivisor + p * d / damageDivisor) * weightNumerator / (w + weightOffset)) * multiplier + additive) * g / growthDivisor) + b
+  "combat": {
+    "knockback": {
+      "percentDivisor": 10, "damageDivisor": 20, "weightNumerator": 200, "weightOffset": 100,
+      "multiplier": 1.4, "additive": 18, "growthDivisor": 100,
+      // Launch speed (units per Tick) = knockback * launchSpeedPerKnockback; it loses launchDecay every Tick.
+      "launchSpeedPerKnockback": 0.03, "launchDecay": 0.051
+    },
+    // Hitstun Ticks = floor(knockback * hitstunPerKnockback).
+    "hitstunPerKnockback": 0.4,
+    // Hitlag Ticks = floor((damage / damageDivisor + base) * Hitbox hitlagMultiplier), at most maxTicks.
+    "hitlag": { "damageDivisor": 3, "base": 3, "maxTicks": 20 },
+    // Hitboxes within damageThreshold of each other Clank (both attacks cancelled); otherwise the weaker one is.
+    "clank": { "damageThreshold": 9, "hitlagTicks": 4, "reboundTicks": 15, "aerialsClank": false }
+  },
+  "stocks": { "count": 4, "respawnDelayTicks": 60, "respawnPlatformTicks": 180, "respawnIntangibilityTicks": 120 },
   "teeterMaxSpeed": 1.6,
   "wallJumpReach": 2
 }
