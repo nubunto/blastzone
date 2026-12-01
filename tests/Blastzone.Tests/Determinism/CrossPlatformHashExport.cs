@@ -24,10 +24,22 @@ public class CrossPlatformHashExport
             File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    static string Build()
+    [Fact]
+    public void The_export_holds_every_tick_of_every_stream()
+    {
+        var lines = Build().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var perStream = lines.Skip(2).GroupBy(l => l.Split(' ')[0]).ToDictionary(g => g.Key, g => g.Count());
+
+        Assert.Equal("# Blastzone determinism hashes, format 4", lines[0]);
+        Assert.Equal(10_000, perStream["tick"]);
+        Assert.Equal(10_000, perStream["recorded"]);
+        Assert.Equal(["aerial-clank", "combat", "recorded", "scripted", "tick"], perStream.Keys.Order(StringComparer.Ordinal));
+    }
+
+    internal static string Build()
     {
         var builder = new StringBuilder();
-        builder.Append("# Blastzone determinism hashes, format 3\n");
+        builder.Append("# Blastzone determinism hashes, format 4\n");
         builder.Append("fixed-point ").Append(FixedPointDigest().ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
 
         var hashes = TestMatches.StraightPlayback(InputStreams.Generate());
@@ -36,7 +48,8 @@ public class CrossPlatformHashExport
                 .Append(' ').Append(hashes[tick].ToString("x16", CultureInfo.InvariantCulture)).Append('\n');
 
         // The scripted streams exercise every movement and combat option (see ScriptedStreamTests).
-        // Lines are "<stream> <tick> <hash>": "scripted" is the movement stream, then "combat" and "aerial-clank".
+        // Lines are "<stream> <tick> <hash>": "scripted" is the movement stream, then "combat", "aerial-clank" and
+        // "recorded", the brief's 10,000-Tick movement and combat stream (RecordedStream).
         foreach (var scripted in ScriptedStreamTests.All())
         {
             var label = scripted.Name == "movement" ? "scripted" : scripted.Name;

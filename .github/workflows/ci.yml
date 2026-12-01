@@ -61,20 +61,20 @@ jobs:
     needs: build-test
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           pattern: determinism-*
           path: hashes
           merge-multiple: true
 
-      - name: Hashes must be identical on every platform
+      # Every Tick of every stream (the recorded 10,000-Tick stream included) is compared; a mismatch
+      # fails with the stream and the first diverging Tick.
+      - name: Hashes must be identical on every platform, Tick by Tick
         run: |
           ls -l hashes
           head -2 hashes/determinism-macos-latest.txt
-          if diff -u hashes/determinism-macos-latest.txt hashes/determinism-windows-latest.txt > hashes.diff; then
-            echo "macOS ARM64 and Windows x64 produced identical hashes for every Tick."
-          else
-            echo "::error::Cross-platform desync. First differences:"
-            head -40 hashes.diff
-            exit 1
-          fi
+          python3 tools/compare_hashes.py \
+            hashes/determinism-macos-latest.txt hashes/determinism-windows-latest.txt \
+            "macOS ARM64" "Windows x64"
