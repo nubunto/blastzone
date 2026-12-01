@@ -16,4 +16,6 @@ Development (Debug) builds watch the Game data folder while running. Use `--data
 
 A hot reload therefore changes `Match.DataHash` mid-Match. Under ADR 0010, a Replay or netplay session records and compares these hashes. A Match that was hot-reloaded is running on data no recording describes, so hot reload is a development-only tool and must stay out of Replay and netplay builds.
 
+`Match.StartingDataHash` keeps the hash the Match started with. The first reload that changes `DataHash` sets `Match.Recordable` to false for good: reloading the original data again, or a Rollback, does not clear it, because Ticks already ran on other data. Replay recording and netplay must refuse a Match that is not `Recordable`; the game prints a note when that happens.
+
 The Simulation state hash (`MatchState.ComputeHash`) does not include the data hash: it covers state only.

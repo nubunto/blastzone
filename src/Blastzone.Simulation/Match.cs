@@ -42,6 +42,7 @@ public sealed partial class Match
         _events = new SimulationEvent[n * n * 2 + n * 2 + 1];
         _frozen = new bool[n];
         _struck = new bool[n];
+        StartingDataHash = DataHash;
     }
 
     public MatchState State { get; }
@@ -67,6 +68,16 @@ public sealed partial class Match
         }
     }
 
+    /// <summary>The <see cref="DataHash"/> the Match started with: what a Replay or netplay session records (ADR 0010).</summary>
+    public ulong StartingDataHash { get; }
+
+    /// <summary>
+    /// False once the Match ran on data other than its starting data (a hot reload changed <see cref="DataHash"/>).
+    /// Such a Match can never be used for a Replay or netplay (ADR 0010): no recording describes its data. The
+    /// mark is not Simulation state: a Rollback or reloading the original data does not clear it.
+    /// </summary>
+    public bool Recordable { get; private set; } = true;
+
     /// <summary>
     /// Swaps in reloaded Character data (development hot reload). State is untouched: a move in progress continues
     /// on the new data from its current Tick, and ends at once if the new move is shorter.
@@ -77,6 +88,8 @@ public sealed partial class Match
             throw new ArgumentException($"The Match has {_characters.Length} Characters, not {characters.Length}.", nameof(characters));
         CheckMoves(characters);
         _characters = characters;
+        if (DataHash != StartingDataHash)
+            Recordable = false;
     }
 
     static void CheckMoves(CharacterAttributes[] characters)

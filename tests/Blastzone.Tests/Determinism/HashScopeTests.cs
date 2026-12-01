@@ -83,9 +83,11 @@ public class HashScopeTests
         string[] data = ["_settings", "_stage", "_platforms", "_ledges", "_characters"];
         string[] perTickScratch = ["_events", "_eventCount", "_frozen", "_struck"];
         string[] stateBlock = ["<State>k__BackingField"];
+        // About the Match, not its state (ADR 0010): which data it started on and whether that changed.
+        string[] recordingMetadata = ["<StartingDataHash>k__BackingField", "<Recordable>k__BackingField"];
 
         var fields = typeof(Match).GetFields(Instance).Select(f => f.Name).Order(StringComparer.Ordinal);
 
-        Assert.Equal(data.Concat(perTickScratch).Concat(stateBlock).Order(StringComparer.Ordinal), fields);
+        Assert.Equal(data.Concat(perTickScratch).Concat(stateBlock).Concat(recordingMetadata).Order(StringComparer.Ordinal), fields);
     }
 }
