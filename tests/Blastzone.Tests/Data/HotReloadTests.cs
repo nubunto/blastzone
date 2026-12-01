@@ -51,36 +51,36 @@ public sealed class HotReloadTests : IDisposable
     [Fact]
     public void A_valid_edit_reloads_the_characters_with_the_new_move()
     {
-        var reloader = new GameDataReloader(_folder, CharacterFiles);
+        var reloader = new GameDataReloader(_folder, "Stages/proving-grounds.json", CharacterFiles);
         File.WriteAllText(Jab, File.ReadAllText(Jab).Replace("\"damage\": 3,", "\"damage\": 4,"));
 
         var result = reloader.Reload();
 
         Assert.Null(result.Error);
-        Assert.Equal(Simulation.Numerics.Fixed.FromInt(4), result.Characters![0].Moves.Jab.Hitboxes[0].Damage);
+        Assert.Equal(Simulation.Numerics.Fixed.FromInt(4), result.Data!.Characters[0].Moves.Jab.Hitboxes[0].Damage);
     }
 
     [Fact]
     public void A_broken_edit_is_reported_and_yields_no_characters()
     {
-        var reloader = new GameDataReloader(_folder, CharacterFiles);
+        var reloader = new GameDataReloader(_folder, "Stages/proving-grounds.json", CharacterFiles);
         File.WriteAllText(Jab, File.ReadAllText(Jab).Replace("\"damage\": 3,", "\"damge\": 3,"));
 
         var result = reloader.Reload();
 
-        Assert.Null(result.Characters);
+        Assert.Null(result.Data);
         Assert.Contains("kestrel-jab.json", result.Error);
     }
 
     [Fact]
     public void Malformed_json_is_reported_too()
     {
-        var reloader = new GameDataReloader(_folder, CharacterFiles);
+        var reloader = new GameDataReloader(_folder, "Stages/proving-grounds.json", CharacterFiles);
         File.WriteAllText(Jab, "{ \"name\": ");
 
         var result = reloader.Reload();
 
-        Assert.Null(result.Characters);
+        Assert.Null(result.Data);
         Assert.NotNull(result.Error);
     }
 }

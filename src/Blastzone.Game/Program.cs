@@ -10,7 +10,8 @@ using Brutal.SdlApi;
 //   --debug            start with the debug display (F1) on
 //   --demo             drive both Players with a canned input pattern instead of the devices
 //   --data DIR         load Game data from DIR (default: the Data folder next to the executable). Debug builds
-//                      watch it and hot-reload Character and Move Definition files when they change, so pointing
+//                      watch it and hot-reload settings, the Stage, Character and Move Definition files when they
+//                      change (a Stage change restarts the Match), so pointing
 //                      it at src/Blastzone.Game/Data lets you edit the source files while the game runs.
 var maxFrames = IntOption("--frames") ?? -1;
 var screenshotPath = StringOption("--screenshot");
@@ -19,18 +20,20 @@ var demo = args.Contains("--demo");
 
 var dataFolder = Path.GetFullPath(StringOption("--data") ?? Path.Combine(AppContext.BaseDirectory, "Data"));
 string[] characterFiles = ["Characters/kestrel.json", "Characters/bastion.json"];
-var data = GameDataLoader.LoadFolder(dataFolder, "Stages/proving-grounds.json", characterFiles);
+const string stageFile = "Stages/proving-grounds.json";
+var data = GameDataLoader.LoadFolder(dataFolder, stageFile, characterFiles);
 // Player 1 (keyboard) plays Kestrel, Player 2 (first gamepad) plays Bastion.
 var match = new Match(data.Settings, data.Stage, data.Characters);
 var previous = match.CreateSnapshotBuffer();
 match.SaveSnapshot(previous);
 var effects = new Effects(match.CharacterCount);
-Console.WriteLine($"Data: {dataFolder}, Move Definition hash {match.DataHash:x16}");
+Console.WriteLine($"Data: {dataFolder}, data hash {match.DataHash:x16}");
 
 #if DEBUG
-// Hot reload (development builds only): any JSON change under the data folder rereads the Characters and their
-// Move Definitions once the writes settle. A file that fails to parse or validate is logged and the old data kept.
-var reloader = new GameDataReloader(dataFolder, characterFiles);
+// Hot reload (development builds only): any JSON change under the data folder rereads settings, the Stage, the
+// Characters and their Move Definitions once the writes settle. Settings and Characters swap in between Ticks; a
+// changed Stage restarts the Match on it. A file that fails to parse or validate is logged and the old data kept.
+var reloader = new GameDataReloader(dataFolder, stageFile, characterFiles);
 using var watcher = new FileSystemWatcher(dataFolder, "*.json") { IncludeSubdirectories = true };
 long lastChangeNs = 0;
 void OnChange(object _, FileSystemEventArgs __) => Interlocked.Exchange(ref lastChangeNs, (long)Sdl.PInvoke.GetTicksNS());
@@ -45,14 +48,44 @@ void HotReload(ulong now)
         return; // wait until the editor has finished writing
     Interlocked.CompareExchange(ref lastChangeNs, 0, changed);
     var result = reloader.Reload();
-    if (result.Characters is null)
+    if (result.Data is not { } reloaded)
     {
         Console.Error.WriteLine($"Hot reload failed, keeping the old data: {result.Error}");
         return;
     }
     var before = match.DataHash;
-    match.ReplaceCharacters(result.Characters);
-    Console.WriteLine($"Hot reload: Move Definition hash {before:x16} -> {match.DataHash:x16}");
+    if (reloaded.Stage.ContentHash != match.Stage.ContentHash)
+    {
+        try
+        {
+            var restarted = new Match(reloaded.Settings, reloaded.Stage, reloaded.Characters);
+            restarted.MarkUnrecordable(); // this session already ran on other data (ADR 0010)
+            match = restarted;
+        }
+        catch (ArgumentException e)
+        {
+            Console.Error.WriteLine($"Hot reload failed, keeping the old data: {e.Message}");
+            return;
+        }
+        previous = match.CreateSnapshotBuffer();
+        match.SaveSnapshot(previous);
+        effects = new Effects(match.CharacterCount);
+        Console.WriteLine($"Hot reload: Stage changed, Match restarted. Data hash {before:x16} -> {match.DataHash:x16}");
+    }
+    else
+    {
+        try
+        {
+            match.ReplaceSettings(reloaded.Settings);
+            match.ReplaceCharacters(reloaded.Characters);
+        }
+        catch (ArgumentException e)
+        {
+            Console.Error.WriteLine($"Hot reload failed, keeping the old data: {e.Message}");
+            return;
+        }
+        Console.WriteLine($"Hot reload: data hash {before:x16} -> {match.DataHash:x16}");
+    }
     if (!match.Recordable)
         Console.WriteLine("This Match no longer runs on its starting data: it can't be used for Replays or netplay (ADR 0010).");
 }
