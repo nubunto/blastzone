@@ -53,6 +53,8 @@ void HotReload(ulong now)
     var before = match.DataHash;
     match.ReplaceCharacters(result.Characters);
     Console.WriteLine($"Hot reload: Move Definition hash {before:x16} -> {match.DataHash:x16}");
+    if (!match.Recordable)
+        Console.WriteLine("This Match no longer runs on its starting data: it can't be used for Replays or netplay (ADR 0010).");
 }
 #else
 static void HotReload(ulong now) { }

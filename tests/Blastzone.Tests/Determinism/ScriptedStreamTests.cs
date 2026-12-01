@@ -7,13 +7,14 @@ public class ScriptedStreamTests
 {
     const int RollbackTicks = 8;
 
-    /// <summary>The movement script padded with pseudo-random input, then the two combat scripts.</summary>
+    /// <summary>The movement script padded with pseudo-random input, the two combat scripts, then the recorded stream.</summary>
     public static IEnumerable<ScriptedMatch> All()
     {
         yield return new ScriptedMatch("movement", ScriptedStreams.Settings, TestData.Stage,
             [TestData.Fast, TestData.Heavy, TestData.Fast, TestData.Heavy], ScriptedStreams.Generate());
         yield return CombatStreams.Full();
         yield return CombatStreams.AerialClank();
+        yield return RecordedStream.Match;
     }
 
     public static TheoryData<string> Names => new(All().Select(m => m.Name));
