@@ -39,6 +39,7 @@ public static class GameDataLoader
 
         var settings = new MatchSettings
         {
+            ContentHash = ContentHash(utf8),
             MaxCharacters = root["maxCharacters"].Int,
             Stick = new StickSettings
             {
@@ -308,6 +309,7 @@ public static class GameDataLoader
 
         var stage = new Stage
         {
+            ContentHash = ContentHash(utf8),
             Name = root["name"].String,
             Platforms = platforms.ToArray(),
             Spawns = spawns.ToArray(),

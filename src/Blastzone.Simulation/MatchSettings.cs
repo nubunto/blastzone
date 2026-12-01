@@ -8,6 +8,8 @@ namespace Blastzone.Simulation;
 /// </summary>
 public sealed record MatchSettings
 {
+    /// <summary>Identifies the exact file content these settings came from (ADR 0010); 0 when built in code.</summary>
+    public ulong ContentHash { get; init; }
     /// <summary>Fixed capacity of the Character array (ADR 0011).</summary>
     public required int MaxCharacters { get; init; }
     public required StickSettings Stick { get; init; }

@@ -19,6 +19,8 @@ public readonly record struct Rect(Fixed Left, Fixed Right, Fixed Bottom, Fixed 
 /// <summary>The arena a Match is played on: its platforms, ledges, spawn and respawn points and Blast Zone.</summary>
 public sealed record Stage
 {
+    /// <summary>Identifies the exact file content this Stage came from (ADR 0010); 0 when built in code.</summary>
+    public ulong ContentHash { get; init; }
     public required string Name { get; init; }
     public required Platform[] Platforms { get; init; }
     /// <summary>Spawn point per Player seat.</summary>

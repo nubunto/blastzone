@@ -9,7 +9,7 @@ namespace Blastzone.Simulation;
 /// </summary>
 public sealed partial class Match
 {
-    readonly MatchSettings _settings;
+    MatchSettings _settings;
     readonly Stage _stage;
     readonly Platform[] _platforms;
     readonly Ledge[] _ledges;
@@ -53,17 +53,24 @@ public sealed partial class Match
     public CharacterAttributes Attributes(int character) => _characters[character];
 
     /// <summary>
-    /// The Move Definition hashes of every Character, folded in seat order (ADR 0006, ADR 0010). Replays and
-    /// netplay compare it; a hot reload changes it, since the Match now runs on different data.
+    /// The settings and Stage content hashes, then every Character's Move Definition hashes in seat order, folded
+    /// together (ADR 0006, ADR 0010). Replays and netplay compare it; a hot reload changes it, since the Match now
+    /// runs on different data.
     /// </summary>
     public ulong DataHash
     {
         get
         {
             var hash = 14695981039346656037UL;
-            foreach (var c in _characters)
+            void Fold(ulong value)
+            {
                 for (var shift = 0; shift < 64; shift += 8)
-                    hash = unchecked((hash ^ ((c.Moves.ContentHash >> shift) & 0xFF)) * 1099511628211UL);
+                    hash = unchecked((hash ^ ((value >> shift) & 0xFF)) * 1099511628211UL);
+            }
+            Fold(_settings.ContentHash);
+            Fold(_stage.ContentHash);
+            foreach (var c in _characters)
+                Fold(c.Moves.ContentHash);
             return hash;
         }
     }
@@ -91,6 +98,25 @@ public sealed partial class Match
         if (DataHash != StartingDataHash)
             Recordable = false;
     }
+
+    /// <summary>
+    /// Swaps in reloaded settings (development hot reload). State is untouched; the next Tick runs on the new
+    /// values. The Character capacity can't change, since the state arrays are sized by it (ADR 0011).
+    /// </summary>
+    public void ReplaceSettings(MatchSettings settings)
+    {
+        if (settings.MaxCharacters != _settings.MaxCharacters)
+            throw new ArgumentException($"maxCharacters can't change mid-Match ({_settings.MaxCharacters} -> {settings.MaxCharacters}); restart the game.", nameof(settings));
+        _settings = settings;
+        if (DataHash != StartingDataHash)
+            Recordable = false;
+    }
+
+    /// <summary>
+    /// Marks the Match as never usable for Replays or netplay (ADR 0010), e.g. one restarted by a Stage hot reload
+    /// in a session that already ran on other data.
+    /// </summary>
+    public void MarkUnrecordable() => Recordable = false;
 
     static void CheckMoves(CharacterAttributes[] characters)
     {
